@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Focus Session Timer</title>
+<style>
+:root{--bg:#f2f5f3;--card:#fff;--ink:#17231f;--mut:#63726c;--line:#dde4e0;--work:#1b7a5a;--brk:#2f6fb0;--acc:var(--work);--on:#fff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101614;--card:#19211e;--ink:#edf3f0;--mut:#8fa09a;--line:#2a3531;--work:#4fcf9f;--brk:#6fb0f0;--on:#07140f;color-scheme:dark}}
+body.break{--acc:var(--brk)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;transition:background .3s}
+main{max-width:440px;margin:0 auto;padding:28px 16px 56px;text-align:center}
+h1{font-size:26px;margin:0 0 4px}.sub{color:var(--mut);margin:0 0 22px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
+.mode{display:inline-flex;gap:4px;background:var(--bg);border-radius:99px;padding:4px;margin-bottom:14px}
+.mode span{padding:5px 16px;border-radius:99px;font-size:14px;font-weight:600;color:var(--mut)}
+.mode span.on{background:var(--acc);color:var(--on)}
+.time{font-size:76px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1;margin:6px 0 10px}
+.bar{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin-bottom:18px}.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+button{font:inherit;font-weight:600;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 18px}
+button.primary{background:var(--acc);color:var(--on);border-color:var(--acc);min-width:110px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.count{margin-top:16px;display:flex;justify-content:space-between;align-items:center;font-size:15px}
+.count strong{font-size:22px}.link{border:0;background:none;color:var(--mut);padding:0;font-weight:400;text-decoration:underline;font-size:13px}
+.set{margin-top:16px;text-align:left}
+.set h2{font-size:16px;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{font-size:13px;color:var(--mut);display:block;margin-bottom:4px}
+input[type=number]{width:100%;font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.chk{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px;color:var(--ink)}
+.msg{min-height:20px;font-size:13px;color:var(--mut);margin:8px 0 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>Focus session timer</h1>
+  <p class="sub">Work in focused blocks, then take a short break.</p>
+  <section class="card" aria-label="Timer">
+    <div class="mode" aria-live="polite"><span id="m-work" class="on">Focus</span><span id="m-break">Break</span></div>
+    <div class="time" id="time" role="timer">25:00</div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="row">
+      <button class="primary" id="start">Start</button>
+      <button id="skip">Skip</button>
+      <button id="reset">Reset</button>
+    </div>
+    <p class="msg" id="msg"></p>
+    <div class="count"><span>Focus sessions completed today: <strong id="n">0</strong></span><button class="link" id="zero">Reset count</button></div>
+  </section>
+  <section class="card set" aria-label="Settings">
+    <h2>Durations</h2>
+    <div class="grid">
+      <div><label for="s-work">Focus (minutes)</label><input type="number" id="s-work" min="1" max="180" value="25"></div>
+      <div><label for="s-break">Break (minutes)</label><input type="number" id="s-break" min="1" max="60" value="5"></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="auto" checked> Start the next interval automatically</label>
+  </section>
+</main>
+<script>
+var KEY="focus_timer",$=function(i){return document.getElementById(i)};
+var S={work:25,brk:5,auto:true,count:0,day:new Date().toDateString()};
+try{var s=JSON.parse(localStorage.getItem(KEY));if(s)for(var k in s)S[k]=s[k]}catch(e){}
+if(S.day!==new Date().toDateString()){S.day=new Date().toDateString();S.count=0}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+var mode="work",total=S.work*60,left=total,end=0,timer=null;
+function pad(n){return(n<10?"0":"")+n}
+function paint(){
+  var m=Math.floor(left/60),s=left%60;
+  $("time").textContent=pad(m)+":"+pad(s);
+  $("bar").style.width=(total?(total-left)/total*100:0)+"%";
+  $("m-work").className=mode==="work"?"on":"";$("m-break").className=mode==="break"?"on":"";
+  document.body.className=mode==="break"?"break":"";
+  $("start").textContent=timer?"Pause":(left<total?"Resume":"Start");
+  $("n").textContent=S.count;
+  document.title=(timer?pad(m)+":"+pad(s)+" ":"")+(mode==="work"?"Focus":"Break")+" | Focus Session Timer";
+}
+function beep(){
+  try{var a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();
+    o.connect(g);g.connect(a.destination);g.gain.value=.12;o.frequency.value=660;o.start();o.stop(a.currentTime+.35)}catch(e){}
+}
+function load(m){mode=m;total=(m==="work"?S.work:S.brk)*60;left=total}
+function stop(){clearInterval(timer);timer=null}
+function run(){end=Date.now()+left*1000;stop();timer=setInterval(tick,250);paint()}
+function tick(){
+  left=Math.max(0,Math.ceil((end-Date.now())/1000));
+  if(left>0){paint();return}
+  stop();beep();
+  if(mode==="work"){S.count++;save();$("msg").textContent="Focus session done. Time for a break."}
+  else $("msg").textContent="Break over. Ready for the next focus session.";
+  load(mode==="work"?"break":"work");
+  if(S.auto)run();else paint();
+}
+$("start").onclick=function(){$("msg").textContent="";if(timer){stop();paint()}else run()};
+$("skip").onclick=function(){stop();$("msg").textContent="";load(mode==="work"?"break":"work");paint()};
+$("reset").onclick=function(){stop();$("msg").textContent="";left=total;paint()};
+$("zero").onclick=function(){S.count=0;save();paint()};
+function setting(id,key,min,max){
+  var el=$(id);el.value=S[key];
+  el.onchange=function(){
+    var v=Math.round(+el.value);if(!(v>=min))v=min;if(v>max)v=max;
+    el.value=v;S[key]=v;save();
+    if(!timer&&left===total){load(mode);paint()}
+  };
+}
+setting("s-work","work",1,180);setting("s-break","brk",1,60);
+$("auto").checked=S.auto;$("auto").onchange=function(){S.auto=$("auto").checked;save()};
+load("work");paint();
+</script>
+</body>
+</html>
